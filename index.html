@@ -152,5 +152,36 @@ function putarChannel(i){
 }
 muatPlaylist();
 </script>
+   <div id="mataPenonton" style="position:fixed;top:10px;right:10px;z-index:9999;background:rgba(0,0,0,.65);color:#fff;padding:6px 12px;border-radius:999px;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">👁 0</div>
+<script>
+(function(){
+  var id = sessionStorage.getItem("kgSesi");
+  if(!id){
+    id = "s" + Math.random().toString(36).slice(2) + Date.now();
+    sessionStorage.setItem("kgSesi", id);
+  }
+  var alamat = "https://kotakgaduh-counter.richardronaldo835.workers.dev/beat";
+  function channelSekarang(){
+    try{
+      if(typeof aktif !== "undefined" && aktif >= 0 && channels[aktif]){
+        return channels[aktif].nama;
+      }
+    }catch(e){}
+    return "Menonton";
+  }
+  function kirim(){
+    fetch(alamat, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({id:id, channel:channelSekarang()})
+    }).then(function(r){ return r.json(); })
+      .then(function(d){
+        document.getElementById("mataPenonton").textContent = "👁 " + d.total;
+      }).catch(function(){});
+  }
+  kirim();
+  setInterval(kirim, 15000);
+})();
+</script>
 </body>
 </html>
