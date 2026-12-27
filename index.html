@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KOTAK GADUH TV</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+    * { box-sizing:border-box; }
+  body { font-family:sans-serif; background:#111; color:#fff; margin:0; padding:12px; }
+  .atas { display:flex; gap:8px; max-width:1280px; margin:0 auto 12px; align-items:center; }
+  .atas h2 { flex:1; margin:0; font-size:20px; }
+  button { padding:11px 16px; font-size:15px; font-weight:bold; border:0;
+           border-radius:8px; background:#333; color:#fff; cursor:pointer; }
+  .tengah { display:flex; gap:12px; max-width:1280px; margin:0 auto; align-items:flex-start; }
+  .kiri { flex:1; min-width:0; }
+  video { display:block; width:100%; max-height:62vh; background:#000; border-radius:8px; }
+  #status { margin-top:10px; padding:11px; border-radius:8px; background:#222;
+            font-size:13px; white-space:pre-wrap; word-break:break-all; }
+  #panel { width:320px; flex:none; background:#1a1a1a; border:1px solid #333;
+           border-radius:8px; overflow:hidden; }
+  #panel.sembunyi { display:none; }
+  #cari { width:100%; padding:11px; font-size:14px; border:0;
+          border-bottom:1px solid #333; background:#222; color:#fff; }
+  #daftar { max-height:62vh; overflow-y:auto; }
+  .channel { display:flex; gap:10px; align-items:center; width:100%; text-align:left;
+             padding:11px 12px; background:transparent; color:#fff; font-size:14px;
+             font-weight:normal; border-bottom:1px solid #2a2a2a; border-radius:0; }
+  .channel:hover { background:#2a2a2a; }
+  .channel.aktif { background:#e50914; font-weight:bold; }
+  .channel img { width:42px; height:42px; object-fit:contain; background:#000;
+                 border-radius:6px; flex:none; }
+  .grup { font-size:11px; color:#aaa; }
+  .channel.aktif .grup { color:#ffd7d7; }
+  @media (max-width:760px) {
+    .tengah { flex-direction:column; }
+    #panel { width:100%; }
+    #daftar { max-height:42vh; }
+  }
+</style>
+</head>
+<body>
+<div class="atas">
+  <h2>📺 KOTAK GADUH TV</h2>
+  <button onclick="muatPlaylist()">↻ Muat Ulang</button>
+  <button onclick="togglePanel()">☰ Playlist</button>
+</div>
+<div class="tengah">
+  <div class="kiri">
+    <video id="video" controls playsinline></video>
+    <div id="status">Memuat playlist...</div>
+  </div>
+  <div id="panel">
+    <input id="cari" placeholder="Cari channel..." oninput="gambarDaftar()">
+    <div id="daftar"></div>
+  </div>
+</div>
+<script>
+if (window.Telegram && Telegram.WebApp) {
+  Telegram.WebApp.ready();
+  Telegram.WebApp.expand();
+}
+var hls = null;
+var channels = [];
+var aktif = -1;
+function status(t){ document.getElementById('status').textContent = t; }
+function togglePanel(){ document.getElementById('panel').classList.toggle('sembunyi'); }
+function gambarDaftar(){
+  var kata = document.getElementById('cari').value.toLowerCase();
+  var html = "";
+  channels.forEach(function(c, i){
+    if (kata && c.nama.toLowerCase().indexOf(kata) < 0) return;
+    html += '<button class="channel' + (i===aktif ? ' aktif' : '') +
+            '" onclick="putarChannel(' + i + ')">' +
+            (c.logo ? '<img src="' + c.logo + '" onerror="this.remove()">' : '') +
+            '<span>' + (i===aktif ? '▶ ' : '') + c.nama +
+            '<br><span class="grup">' + c.grup + '</span></span></button>';
+  });
+  document.getElementById('daftar').innerHTML =
+    html || '<div style="padding:12px">Channel tidak ketemu.</div>';
+}
+function parseM3U(teks){
+  var hasil = [];
+  var baris = teks.split(/\r?\n/);
+  var info = null;
+  baris.forEach(function(b){
+    b = b.trim();
+    if (b.indexOf('#EXTINF') === 0) {
+      var koma = b.lastIndexOf(',');
+      var nama = koma >= 0 ? b.slice(koma + 1).trim() : 'Tanpa Nama';
+      var logo = (b.match(/tvg-logo="([^"]*)"/) || [])[1] || '';
+      var grup = (b.match(/group-title="([^"]*)"/) || [])[1] || 'Umum';
+      info = {nama:nama, grup:grup, logo:logo, url:''};
+    } else if (b && b[0] !== '#') {
+      if (!info) info = {nama:b, grup:'Umum', logo:'', url:''};
+      info.url = b;
+      hasil.push(info);
+      info = null;
+    }
+  });
+  return hasil;
+}
+function muatPlaylist(){
+  status('Memuat playlist.m3u ...');
+  fetch('playlist.m3u?t=' + Date.now())
+    .then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+    .then(function(teks){
+      channels = parseM3U(teks);
+      aktif = -1;
+      gambarDaftar();
+      status('Playlist termuat: ' + channels.length +
+             ' channel. Klik channel di daftar.');
+    })
+    .catch(function(e){
+      status('GAGAL muat playlist.m3u: ' + e.message +
+             '\nPastikan file playlist.m3u ada di folder yang sama.');
+    });
+}
+function putarUrl(url, nama){
+  var video = document.getElementById('video');
+  if (hls) { hls.destroy(); hls = null; }
+  status('Memuat: ' + nama);
+  if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url; video.play();
+    status('Berhasil dimuat: ' + nama);
+  } else if (window.Hls && Hls.isSupported()) {
+    hls = new Hls();
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, function(){
+      status('Berhasil dimuat, video jalan: ' + nama);
+      video.play();
+    });
+    hls.on(Hls.Events.ERROR, function(event, data){
+      if (data.fatal) status('GAGAL PUTAR: ' + nama +
+        '\nJenis: ' + data.type + '\nDetail: ' + data.details +
+        '\n\nBiasanya CORS ditolak, link http bukan https,' +
+        '\natau link mati / butuh Referer khusus.');
+    });
+  } else {
+    status('Browser ini tidak mendukung HLS.');
+  }
+}
+function putarChannel(i){
+  aktif = i;
+  gambarDaftar();
+  putarUrl(channels[i].url, channels[i].nama);
+}
+muatPlaylist();
+</script>
+</body>
+</html>
